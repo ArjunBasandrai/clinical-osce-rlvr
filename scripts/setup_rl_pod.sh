@@ -23,6 +23,7 @@ import importlib.util, subprocess, sys
 required = {
     "verl": "verl",
     "sglang": "sglang[all]",
+    "transfer_queue": "TransferQueue",
     "wandb": "wandb",
     "pyarrow": "pyarrow",
     "pandas": "pandas",
