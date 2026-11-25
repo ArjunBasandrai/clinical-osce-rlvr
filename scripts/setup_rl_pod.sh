@@ -24,6 +24,9 @@ required = {
     "verl": "verl",
     "sglang": "sglang[all]",
     "transfer_queue": "TransferQueue",
+    "cachetools": "cachetools",
+    "zmq": "pyzmq",
+    "msgspec": "msgspec",
     "wandb": "wandb",
     "pyarrow": "pyarrow",
     "pandas": "pandas",
@@ -38,7 +41,7 @@ PY
 python3 -m pip uninstall -y -q torchaudio 2>/dev/null || true
 
 # 4. Verify core imports before downloading large artifacts
-python3 -c "import torch, verl, sglang; print('Env OK: torch', torch.__version__)"
+python3 -c "import torch, verl, sglang, transfer_queue, cachetools, verl.trainer.ppo.v1; print('Env OK: torch', torch.__version__)"
 
 # 5. Download dataset splits, merged SFT checkpoint, and Patient/Judge base model
 python3 - <<PY
