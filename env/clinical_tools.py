@@ -83,7 +83,7 @@ def query_patient_server(patient_actor: dict[str, Any], question: str) -> str:
 
 
 def query_measurement_server(osce: dict[str, Any], test_name: str) -> str:
-    base_url = os.environ.get("PATIENT_BASE_URL", "").rstrip("/")
+    base_url = (os.environ.get("MEASUREMENT_BASE_URL") or os.environ.get("PATIENT_BASE_URL") or "").rstrip("/")
     if not base_url:
         return DEFAULT_NORMAL
 
