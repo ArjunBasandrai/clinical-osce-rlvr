@@ -57,6 +57,7 @@ export RAY_DEDUP_LOGS=1
 export RAY_DISABLE_DOCKER_CPU_WARNING=1
 export PYTHONWARNINGS="ignore::UserWarning,ignore::FutureWarning"
 export VERL_LOGGING_LEVEL=WARNING
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 
 # 4. Launch verl multi-turn RLVR on GPU 0
 CUDA_VISIBLE_DEVICES=0 python3 -m verl.trainer.main_ppo \
@@ -75,6 +76,7 @@ CUDA_VISIBLE_DEVICES=0 python3 -m verl.trainer.main_ppo \
     actor_rollout_ref.model.enable_gradient_checkpointing=True \
     actor_rollout_ref.actor.optim.lr=1e-6 \
     actor_rollout_ref.actor.optim.lr_warmup_steps_ratio=0.05 \
+    actor_rollout_ref.actor.optim.override_optimizer_config='{foreach: false}' \
     actor_rollout_ref.actor.ppo_mini_batch_size=16 \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=1 \
     actor_rollout_ref.actor.entropy_checkpointing=True \
