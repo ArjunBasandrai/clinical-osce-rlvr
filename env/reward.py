@@ -5,18 +5,19 @@ from typing import Any
 from urllib import request
 
 MAX_TURNS = 8
-TOOL_CALL_PAT = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.DOTALL)
+TOOL_CALL_PAT = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
 
 
 def norm_text(s: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+    s = re.sub(r"['’]", "", s.lower())
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
 def extract_tool_calls(solution_str: str) -> list[dict[str, Any]]:
     calls = []
     for match in TOOL_CALL_PAT.finditer(solution_str):
         try:
-            payload = json.loads(match.group(1))
+            payload = json.loads(match.group(1).strip())
             if isinstance(payload, dict) and "name" in payload:
                 calls.append(payload)
         except json.JSONDecodeError:

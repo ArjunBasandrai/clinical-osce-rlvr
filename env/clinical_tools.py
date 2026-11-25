@@ -103,15 +103,17 @@ def lookup_test(
     osce: dict[str, Any],
     alias_map: dict[str, str],
 ) -> tuple[str, bool]:
-    # 1. Exact catalog match
+    # 1. Exact catalog match (normalize both query and chart keys)
     key = alias_map.get(test_name.strip().lower(), test_name.strip()).lower()
     pool: dict[str, Any] = {}
 
     for k, v in osce.get("Physical_Examination_Findings", {}).items():
         if k != "Vital_Signs":
-            pool[k.lower()] = v
+            canon_k = alias_map.get(k.strip().lower(), k.strip()).lower()
+            pool[canon_k] = v
     for k, v in osce.get("Test_Results", {}).items():
-        pool[k.lower()] = v
+        canon_k = alias_map.get(k.strip().lower(), k.strip()).lower()
+        pool[canon_k] = v
 
     if key in pool:
         val = pool[key]
