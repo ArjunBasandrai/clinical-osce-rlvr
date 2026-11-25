@@ -53,6 +53,11 @@ if [[ -n "${WANDB_API_KEY:-}" ]]; then
     LOGGER="['console','wandb']"
 fi
 
+export RAY_DEDUP_LOGS=1
+export RAY_DISABLE_DOCKER_CPU_WARNING=1
+export PYTHONWARNINGS="ignore::UserWarning,ignore::FutureWarning"
+export VERL_LOGGING_LEVEL=WARNING
+
 # 4. Launch verl multi-turn RLVR on GPU 0
 CUDA_VISIBLE_DEVICES=0 python3 -m verl.trainer.main_ppo \
     algorithm.adv_estimator=grpo \
