@@ -1,0 +1,51 @@
+tools:
+  - class_name: env.clinical_tools.AskPatientTool
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: ask_patient
+        description: Ask the patient a question about their symptoms, medical history, medications, or lifestyle.
+        parameters:
+          type: object
+          properties:
+            question:
+              type: string
+              description: The clinical question to ask the patient.
+          required:
+            - question
+
+  - class_name: env.clinical_tools.OrderTestTool
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: order_test
+        description: Order a physical examination maneuver, laboratory test, or imaging study for the patient.
+        parameters:
+          type: object
+          properties:
+            test_name:
+              type: string
+              description: The name of the physical exam, lab test, or imaging study to order.
+          required:
+            - test_name
+
+  - class_name: env.clinical_tools.SubmitDiagnosisTool
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: submit_diagnosis
+        description: Submit your final primary clinical diagnosis for the patient.
+        parameters:
+          type: object
+          properties:
+            diagnosis:
+              type: string
+              description: The final primary diagnosis.
+          required:
+            - diagnosis
