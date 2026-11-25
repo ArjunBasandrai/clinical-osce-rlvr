@@ -1,5 +1,5 @@
 tools:
-  - class_name: env.clinical_tools.AskPatientTool
+  - class_name: env.verl_tools.AskPatientTool
     config:
       type: native
     tool_schema:
@@ -16,7 +16,7 @@ tools:
           required:
             - question
 
-  - class_name: env.clinical_tools.OrderTestTool
+  - class_name: env.verl_tools.OrderTestTool
     config:
       type: native
     tool_schema:
@@ -33,7 +33,7 @@ tools:
           required:
             - test_name
 
-  - class_name: env.clinical_tools.SubmitDiagnosisTool
+  - class_name: env.verl_tools.SubmitDiagnosisTool
     config:
       type: native
     tool_schema:
