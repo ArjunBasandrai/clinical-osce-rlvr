@@ -31,6 +31,7 @@ required = {
     "pyarrow": "pyarrow",
     "pandas": "pandas",
     "huggingface_hub": "huggingface_hub",
+    "bitsandbytes": "bitsandbytes",
 }
 missing = [pkg for mod, pkg in required.items() if importlib.util.find_spec(mod) is None]
 if missing:
