@@ -35,7 +35,12 @@ class _ClinicalBaseTool(BaseTool):
         # 1. Reuse or initialize shared session for this rollout
         iid = instance_id or str(uuid4())
         if iid not in _SESSIONS:
-            raw_osce = osce_json or kwargs.get("extra_info", {}).get("osce_json")
+            create_kwargs = kwargs.get("create_kwargs") or {}
+            raw_osce = (
+                osce_json
+                or create_kwargs.get("osce_json")
+                or kwargs.get("extra_info", {}).get("osce_json")
+            )
             if raw_osce is None:
                 raise ValueError(f"Missing osce_json for instance_id={iid}")
             _SESSIONS[iid] = ClinicalEnvSession(raw_osce, alias_map=_ALIAS_MAP)
