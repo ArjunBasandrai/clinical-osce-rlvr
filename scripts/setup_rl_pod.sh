@@ -11,7 +11,8 @@ fi
 : "${HF_TOKEN:?Set HF_TOKEN before running setup_rl_pod.sh}"
 
 HF_DATASET_REPO="${HF_DATASET_REPO:-ArjunBasandrai/clinical-triage-rlvr-data}"
-HF_SFT_REPO="${HF_SFT_REPO:-ArjunBasandrai/qwen2.5-7b-clinical-sft}"
+HF_SFT_REPO="${HF_SFT_REPO:-ArjunBasandrai/qwen2.5-7b-clinical-sft-v2}"
+SFT_LOCAL_DIR="${SFT_LOCAL_DIR:-checkpoints/qwen2.5-7b-clinical-sft-v2}"
 PATIENT_MODEL="${PATIENT_MODEL:-Qwen/Qwen2.5-7B-Instruct}"
 
 mkdir -p data/processed checkpoints logs
@@ -44,7 +45,7 @@ python3 -m pip uninstall -y -q torchaudio 2>/dev/null || true
 # 4. Verify core imports before downloading large artifacts
 python3 -c "import torch, verl, sglang, transfer_queue, cachetools, verl.trainer.ppo.v1; print('Env OK: torch', torch.__version__)"
 
-# 5. Download dataset splits, merged SFT checkpoint, and Patient/Judge base model
+# 5. Download dataset splits, merged SFT v2 checkpoint, and Patient/Judge base model
 python3 - <<PY
 from huggingface_hub import snapshot_download
 
@@ -57,7 +58,7 @@ snapshot_download(
 snapshot_download(
     repo_id="${HF_SFT_REPO}",
     repo_type="model",
-    local_dir="checkpoints/qwen2.5-7b-clinical-sft",
+    local_dir="${SFT_LOCAL_DIR}",
 )
 snapshot_download(
     repo_id="${PATIENT_MODEL}",
