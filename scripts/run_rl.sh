@@ -15,6 +15,15 @@ case "${ALGO}" in
         ;;
 esac
 
+EXTRA_ARGS=()
+if [[ "${MODE}" != "--smoke" && "${MODE}" != "full" ]]; then
+    EXTRA_ARGS+=("${MODE}")
+    MODE="full"
+fi
+if [[ $# -gt 2 ]]; then
+    EXTRA_ARGS+=("${@:3}")
+fi
+
 # 1. Ensure SGLang Patient/Measurement/Judge server is running on GPU 1
 SERVER_PORT="${SERVER_PORT:-8001}"
 if ! curl -sf "http://127.0.0.1:${SERVER_PORT}/health" >/dev/null 2>&1; then
@@ -108,3 +117,4 @@ CUDA_VISIBLE_DEVICES=0 python3 -m verl.trainer.main_ppo \
     trainer.nnodes=1 \
     trainer.default_local_dir="checkpoints/${EXP_NAME}" \
     "${STEP_ARGS[@]}"
+    "${EXTRA_ARGS[@]}"
