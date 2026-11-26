@@ -1,8 +1,10 @@
 import argparse
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import torch
+import yaml
 from huggingface_hub import HfApi
 from peft import LoraConfig, get_peft_model
 from torch.utils.data import Dataset
@@ -12,6 +14,26 @@ from transformers import (
     Trainer,
     TrainingArguments,
 )
+
+
+def load_tool_schemas(tool_config_path: Path | None) -> list[dict[str, Any]] | None:
+    if tool_config_path is None:
+        return None
+    raw = yaml.safe_load(tool_config_path.read_text(encoding="utf-8"))
+    if not raw:
+        return None
+
+    # Handle verl tool_config_path format: {"tools": [{"tool_schema": {...}}, ...]}
+    entries = raw.get("tools", raw) if isinstance(raw, dict) else raw
+    schemas: list[dict[str, Any]] = []
+    for item in entries:
+        if isinstance(item, dict) and "tool_schema" in item:
+            schemas.append(item["tool_schema"])
+        elif isinstance(item, dict) and "function" in item:
+            schemas.append(item)
+    if not schemas:
+        raise ValueError(f"No valid tool schemas found in {tool_config_path}")
+    return schemas
 
 
 def mask_non_assistant_tokens(
@@ -39,7 +61,13 @@ def mask_non_assistant_tokens(
 
 
 class ClinicalSFTDataset(Dataset):
-    def __init__(self, parquet_path: Path, tokenizer, max_length: int):
+    def __init__(
+        self,
+        parquet_path: Path,
+        tokenizer,
+        max_length: int,
+        tool_schemas: list[dict[str, Any]] | None = None,
+    ):
         df = pd.read_parquet(parquet_path)
         prefix_ids = tokenizer.encode("<|im_start|>assistant\n", add_special_tokens=False)
         im_end_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
@@ -51,6 +79,7 @@ class ClinicalSFTDataset(Dataset):
             messages = [dict(m) for m in list(row.messages)]
             text = tokenizer.apply_chat_template(
                 messages,
+                tools=tool_schemas,
                 tokenize=False,
                 add_generation_prompt=False,
             )
@@ -104,21 +133,23 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-name", type=str, default="Qwen/Qwen2.5-7B-Instruct")
     parser.add_argument("--data-path", type=str, default="data/processed/sft.parquet")
-    parser.add_argument("--output-dir", type=str, default="checkpoints/qwen2.5-7b-clinical-sft")
-    parser.add_argument("--epochs", type=int, default=2)
+    parser.add_argument("--tool-config", type=str, default="configs/clinical_tools.yaml")
+    parser.add_argument("--output-dir", type=str, default="checkpoints/qwen2.5-7b-clinical-sft-v2")
+    parser.add_argument("--epochs", type=int, default=3)
     parser.add_argument("--lr", type=float, default=5e-5)
     parser.add_argument("--max-length", type=int, default=4096)
     parser.add_argument("--grad-accum", type=int, default=4)
     parser.add_argument("--hf-push-repo", type=str, default="")
     args = parser.parse_args()
 
-    # 1. Load tokenizer and dataset
+    # 1. Load tokenizer, tool schemas, and dataset
     tokenizer = AutoTokenizer.from_pretrained(args.model_name, trust_remote_code=True)
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    dataset = ClinicalSFTDataset(Path(args.data_path), tokenizer, args.max_length)
-    print(f"Loaded {len(dataset)} masked SFT trajectories.")
+    tool_schemas = load_tool_schemas(Path(args.tool_config)) if args.tool_config else None
+    dataset = ClinicalSFTDataset(Path(args.data_path), tokenizer, args.max_length, tool_schemas)
+    print(f"Loaded {len(dataset)} masked SFT trajectories (tools={len(tool_schemas or [])}).")
 
     # 2. Load base model in bf16 and attach LoRA
     model = AutoModelForCausalLM.from_pretrained(
@@ -185,7 +216,7 @@ def main() -> None:
             folder_path=str(out_dir),
             repo_id=args.hf_push_repo,
             repo_type="model",
-            commit_message="Upload merged Qwen2.5-7B-Instruct cold-start clinical SFT checkpoint",
+            commit_message="Upload merged Qwen2.5-7B-Instruct cold-start clinical SFT v2 checkpoint",
         )
         print(f"Uploaded merged checkpoint to: {args.hf_push_repo}")
 

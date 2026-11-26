@@ -5,6 +5,7 @@ from typing import Any
 from urllib import request
 
 MAX_TURNS = 8
+VALID_TOOLS = {"ask_patient", "order_test", "submit_diagnosis"}
 TOOL_CALL_PAT = re.compile(r"<tool_call>(.*?)</tool_call>", re.DOTALL)
 
 
@@ -13,16 +14,38 @@ def norm_text(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
-def extract_tool_calls(solution_str: str) -> list[dict[str, Any]]:
-    calls = []
+def parse_tool_calls(
+    solution_str: str,
+) -> tuple[list[dict[str, Any]], int, int, int]:
+    """Parse all <tool_call> blocks and track format/hallucination errors."""
+    valid_calls: list[dict[str, Any]] = []
+    json_errors = 0
+    unknown_tools = 0
+
     for match in TOOL_CALL_PAT.finditer(solution_str):
+        raw = match.group(1).strip()
         try:
-            payload = json.loads(match.group(1).strip())
-            if isinstance(payload, dict) and "name" in payload:
-                calls.append(payload)
+            payload = json.loads(raw)
         except json.JSONDecodeError:
+            json_errors += 1
             continue
-    return calls
+
+        if (
+            not isinstance(payload, dict)
+            or not isinstance(payload.get("name"), str)
+            or not isinstance(payload.get("arguments"), dict)
+        ):
+            json_errors += 1
+            continue
+
+        if payload["name"] not in VALID_TOOLS:
+            unknown_tools += 1
+            continue
+
+        valid_calls.append(payload)
+
+    total_attempts = len(valid_calls) + json_errors + unknown_tools
+    return valid_calls, json_errors, unknown_tools, total_attempts
 
 
 def extract_submitted_diagnosis(calls: list[dict[str, Any]]) -> str | None:
@@ -98,23 +121,44 @@ def compute_score(
     solution_str: str,
     ground_truth: str,
     extra_info: dict[str, Any] | None = None,
-) -> float:
-    # 1. Parse tool calls and check for valid final diagnosis
-    calls = extract_tool_calls(solution_str)
-    submitted_dx = extract_submitted_diagnosis(calls)
-    if not submitted_dx:
-        return -0.5
+) -> dict[str, float | int]:
+    # 1. Parse all tool calls and compute capped format/hallucination penalty
+    valid_calls, json_errors, unknown_tools, total_attempts = parse_tool_calls(solution_str)
+    format_penalty = -min(0.25, 0.05 * (json_errors + unknown_tools))
 
-    # 2. Grade diagnosis (Tier 1 exact/token-set, Tier 2 optional LLM judge)
+    # 2. Check for valid final diagnosis submission
+    submitted_dx = extract_submitted_diagnosis(valid_calls)
+    if not submitted_dx:
+        score = round(max(-0.75, -0.5 + format_penalty), 4)
+        return {
+            "score": score,
+            "acc": 0.0,
+            "json_errors": json_errors,
+            "unknown_tools": unknown_tools,
+        }
+
+    # 3. Grade diagnosis (Tier 1 exact/token-set, Tier 2 optional LLM judge)
     synonyms = (extra_info or {}).get("synonyms", [])
     is_correct = tier1_exact_match(submitted_dx, ground_truth, synonyms)
     if not is_correct:
         is_correct = tier2_llm_judge(submitted_dx, ground_truth, synonyms)
 
     if not is_correct:
-        return 0.0
+        score = round(max(-0.75, 0.0 + format_penalty), 4)
+        return {
+            "score": score,
+            "acc": 0.0,
+            "json_errors": json_errors,
+            "unknown_tools": unknown_tools,
+        }
 
-    # 3. Correctness-gated efficiency bonus (1.00 to 1.25)
-    turns = max(1, min(len(calls), MAX_TURNS))
+    # 4. Correctness-gated efficiency bonus using total_attempts (failed calls cannot inflate bonus)
+    turns = max(1, min(total_attempts, MAX_TURNS))
     efficiency_bonus = 0.25 * max(0.0, (MAX_TURNS - turns) / (MAX_TURNS - 1))
-    return round(1.0 + efficiency_bonus, 4)
+    score = round(max(-0.75, 1.0 + efficiency_bonus + format_penalty), 4)
+    return {
+        "score": score,
+        "acc": 1.0,
+        "json_errors": json_errors,
+        "unknown_tools": unknown_tools,
+    }

@@ -135,6 +135,7 @@ class ClinicalEnvSession:
             "llm_fallback_calls": 0,
             "llm_fallback_errors": 0,
             "llm_fallback_time_s": 0.0,
+            "patient_errors": 0,
         }
 
     def execute(self, tool_name: str, arguments: dict[str, Any]) -> tuple[str, bool]:
@@ -143,7 +144,11 @@ class ClinicalEnvSession:
             question = str(arguments.get("question", "")).strip()
             if not question:
                 return "Error: empty question.", False
-            return query_patient_server(self.osce["Patient_Actor"], question), False
+            try:
+                return query_patient_server(self.osce["Patient_Actor"], question), False
+            except Exception:
+                self.stats["patient_errors"] += 1
+                return "Error: patient response timed out.", False
 
         # 2. Hybrid test/exam lookup (exact catalog -> Measurement Agent fallback)
         if tool_name == "order_test":

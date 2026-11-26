@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage: bash scripts/push_rl_checkpoint.sh <grpo|gspo|cispo> [global_step_N]
+# Usage:
+#   bash scripts/push_rl_checkpoint.sh <grpo|gspo|cispo> [global_step_N]
+#   RUN_TAG=v2 bash scripts/push_rl_checkpoint.sh grpo global_step_60
+#   RUN_TAG="" bash scripts/push_rl_checkpoint.sh grpo global_step_60   # v1 naming
 ALGO="${1:-}"
 STEP_DIR="${2:-}"
+RUN_TAG="${RUN_TAG-v2}"
 
 if [[ -z "${ALGO}" ]]; then
     echo "Usage: bash scripts/push_rl_checkpoint.sh <grpo|gspo|cispo> [global_step_N]"
@@ -11,7 +15,12 @@ if [[ -z "${ALGO}" ]]; then
 fi
 : "${HF_TOKEN:?Set HF_TOKEN before pushing}"
 
-RUN_DIR="checkpoints/clinical-${ALGO}"
+SUFFIX=""
+if [[ -n "${RUN_TAG}" ]]; then
+    SUFFIX="-${RUN_TAG}"
+fi
+
+RUN_DIR="checkpoints/clinical-${ALGO}${SUFFIX}"
 
 # Auto-detect latest checkpoint if no step was passed
 if [[ -z "${STEP_DIR}" ]]; then
@@ -29,8 +38,8 @@ if [[ -z "${STEP_DIR}" || ! -d "${RUN_DIR}/${STEP_DIR}/actor" ]]; then
 fi
 
 ACTOR_DIR="${RUN_DIR}/${STEP_DIR}/actor"
-MERGED_DIR="checkpoints/qwen2.5-7b-clinical-${ALGO}-merged"
-HF_REPO="${HF_USERNAME:-ArjunBasandrai}/qwen2.5-7b-clinical-${ALGO}"
+MERGED_DIR="checkpoints/qwen2.5-7b-clinical-${ALGO}${SUFFIX}-merged"
+HF_REPO="${HF_USERNAME:-ArjunBasandrai}/qwen2.5-7b-clinical-${ALGO}${SUFFIX}"
 
 echo "Merging and pushing ${ACTOR_DIR} -> ${HF_REPO}"
 
@@ -40,7 +49,7 @@ python3 -m verl.model_merger merge \
     --local_dir "${ACTOR_DIR}" \
     --target_dir "${MERGED_DIR}"
 
-# 2. Upload to its own private HF repo (never touches qwen2.5-7b-clinical-sft)
+# 2. Upload to its own private HF repo (never touches SFT or v1 repos)
 python3 - <<PY
 from huggingface_hub import HfApi
 
@@ -50,7 +59,7 @@ api.upload_folder(
     folder_path="${MERGED_DIR}",
     repo_id="${HF_REPO}",
     repo_type="model",
-    commit_message="Upload merged Qwen2.5-7B ${ALGO} checkpoint (${STEP_DIR})",
+    commit_message="Upload merged Qwen2.5-7B ${ALGO}${SUFFIX} checkpoint (${STEP_DIR})",
 )
 print("Uploaded:", "${HF_REPO}")
 PY
