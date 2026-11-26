@@ -66,6 +66,12 @@ def to_verl_row(rec: dict, split_name: str) -> dict:
         f"Vitals: {vitals_str}"
     )
 
+    osce_str = json.dumps(osce, ensure_ascii=False)
+    tools_kwargs = {
+        t: {"create_kwargs": {"osce_json": osce_str}}
+        for t in ("ask_patient", "order_test", "submit_diagnosis")
+    }
+
     return {
         "data_source": "clinical_triage",
         "prompt": [
@@ -81,7 +87,8 @@ def to_verl_row(rec: dict, split_name: str) -> dict:
             "case_id": rec["case_id"],
             "split": split_name,
             "synonyms": rec["Diagnosis_Synonyms"],
-            "osce_json": json.dumps(osce, ensure_ascii=False),
+            "osce_json": osce_str,
+            "tools_kwargs": tools_kwargs,
         },
     }
 
