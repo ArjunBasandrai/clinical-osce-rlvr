@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -124,6 +125,20 @@ def compute_score(
 ) -> dict[str, float | int]:
     # 1. Parse all tool calls and compute capped format/hallucination penalty
     valid_calls, json_errors, unknown_tools, total_attempts = parse_tool_calls(solution_str)
+
+    # Determinstic Random-reward control: Bernoulli(0.5) on train split only so val always uses real judge
+    if os.environ.get("RANDOM_TRAIN_REWARD") == "1" and (extra_info or {}).get("split") == "train":
+        seed = os.environ.get("RANDOM_REWARD_SEED", "42")
+        case_id = (extra_info or {}).get("case_id", "")
+        digest = hashlib.sha256(f"{seed}:{case_id}:{solution_str}".encode("utf-8")).digest()
+        score = 1.0 if (digest[0] & 1) else 0.0
+        return {
+            "score": score,
+            "acc": 0.0,
+            "json_errors": json_errors,
+            "unknown_tools": unknown_tools,
+        }
+
     format_penalty = -min(0.25, 0.05 * (json_errors + unknown_tools))
 
     # 2. Check for valid final diagnosis submission

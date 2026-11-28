@@ -59,6 +59,11 @@ else
     )
 fi
 
+if [[ "${RANDOM_TRAIN_REWARD:-0}" == "1" ]]; then
+    export RANDOM_TRAIN_REWARD=1
+    EXP_NAME="${EXP_NAME}-random"
+fi
+
 LOGGER="['console']"
 if [[ -n "${WANDB_API_KEY:-}" ]]; then
     LOGGER="['console','wandb']"
