@@ -31,9 +31,18 @@ def call_independent_judge(provider: str, model: str, pred: str, gold: str, syno
         resp = client.models.generate_content(
             model=model,
             contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=8),
+            config=types.GenerateContentConfig(
+                thinking_config=types.ThinkingConfig(thinking_level="LOW"),
+                temperature=0.0,
+                max_output_tokens=1024,
+            ),
         )
-        return (resp.text or "").strip().upper().startswith("YES")
+        text = (resp.text or "").strip().upper()
+        if not text:
+            raise RuntimeError(f"Empty Gemini response for pred={pred!r} (likely hit max_output_tokens during thinking)")
+        return text.startswith("YES")
+
+    from urllib.error import HTTPError
 
     base_url = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     api_key = os.environ["OPENAI_API_KEY"]
@@ -41,8 +50,8 @@ def call_independent_judge(provider: str, model: str, pred: str, gold: str, syno
         {
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.0,
-            "max_tokens": 8,
+            "reasoning_effort": "low",
+            "max_completion_tokens": 1024,
         }
     ).encode("utf-8")
     req = request.Request(
@@ -51,9 +60,16 @@ def call_independent_judge(provider: str, model: str, pred: str, gold: str, syno
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
         method="POST",
     )
-    with request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data["choices"][0]["message"]["content"].strip().upper().startswith("YES")
+    try:
+        with request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except HTTPError as e:
+        raise RuntimeError(f"OpenAI HTTP {e.code}: {e.read().decode('utf-8', errors='ignore')}") from e
+
+    text = (data["choices"][0]["message"].get("content") or "").strip().upper()
+    if not text:
+        raise RuntimeError(f"Empty OpenAI response for pred={pred!r}")
+    return text.startswith("YES")
 
 
 def exact_mcnemar_p(b: int, c: int) -> float:
@@ -204,13 +220,24 @@ def main() -> None:
             f"{m['avg_test']:.2f} | {m['format_err_rate']:.1f}% |"
         )
 
+    report: dict[str, Any] = {
+        "judge_provider": args.judge_provider,
+        "judge_model": args.judge_model if args.judge_provider != "none" else "Qwen/Qwen2.5-7B-Instruct",
+        "models": summary,
+        "cohens_kappa_vs_qwen": None,
+        "paired_significance": {},
+    }
+
     if qwen_verdicts:
-        print(f"\nInter-rater agreement (Qwen-7B vs {args.judge_model}): Cohen's kappa = {cohens_kappa(qwen_verdicts, indep_verdicts):.3f}")
+        kappa = round(cohens_kappa(qwen_verdicts, indep_verdicts), 4)
+        report["cohens_kappa_vs_qwen"] = kappa
+        print(f"\nInter-rater agreement (Qwen-7B vs {args.judge_model}): Cohen's kappa = {kappa:.3f}")
 
     # 4. Paired McNemar's test + 95% bootstrap CI vs baselines
     for baseline in ("sft-v2", "grpo-v2-random-s15"):
         if baseline not in greedy_by_case:
             continue
+        report["paired_significance"][baseline] = {}
         print(f"\n### Paired Significance vs `{baseline}` (Greedy pass@1)")
         for tag, cases in greedy_by_case.items():
             if tag == baseline:
@@ -223,11 +250,18 @@ def main() -> None:
             p_val = exact_mcnemar_p(b_cnt, c_cnt)
             lo, hi = paired_bootstrap_ci(a, b_vec)
             diff = (sum(a) - sum(b_vec)) / len(shared) * 100
+            report["paired_significance"][baseline][tag] = {
+                "delta_pct": round(diff, 2),
+                "ci95_low_pct": round(lo * 100, 2),
+                "ci95_high_pct": round(hi * 100, 2),
+                "mcnemar_p": round(p_val, 4),
+                "wins": b_cnt,
+                "losses": c_cnt,
+            }
             print(f"- **{tag}**: Δ = {diff:+.2f}% (95% CI [{lo*100:+.2f}%, {hi*100:+.2f}%]), McNemar p = {p_val:.4f} (wins={b_cnt}, losses={c_cnt})")
 
-    (eval_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    print(f"\nSaved summary to {eval_dir / 'summary.json'}")
-
-
+    out_name = f"summary_{args.judge_provider}_{args.judge_model.replace('/', '_')}.json"
+    (eval_dir / out_name).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"\nSaved summary to {eval_dir / out_name}")
 if __name__ == "__main__":
     main()

@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 from huggingface_hub import HfApi
 
-from build_splits import build_alias_map, normalize_dict, to_verl_row
+from data_prep.build_splits import build_alias_map, normalize_dict, to_verl_row
 
 RAW_AC_PATH = Path("data/raw/agentclinic_medqa_extended.jsonl")
 TEST_PARQUET_PATH = Path("data/processed/test.parquet")
