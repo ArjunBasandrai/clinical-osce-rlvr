@@ -6,6 +6,8 @@ End-to-end multi-turn Reinforcement Learning with Verifiable Rewards (RLVR) pipe
 
 ## Results (215 Sealed AgentClinic-MedQA Cases)
 
+<img width="2200" height="900" alt="image" src="https://github.com/user-attachments/assets/a3b68421-8dd2-4107-bf7f-d57e8d66623d" />
+
 All checkpoints were evaluated in greedy (`n=1`, `temp=0.0`) and sampled (`n=3`, `temp=0.6`) modes. Table below shows GPT-6 Astra grading (`results/summary_openai_gpt-6-astra.json`); Qwen2.5-7B-Instruct and Gemini 4 Carbon agreed within ~1 pp on every model (Cohen's κ = `0.8405` Qwen vs. Gemini; κ = `0.9181` Astra vs. Gemini).
 
 | Checkpoint | `pass@1` | `avg@3` | `pass@3` | `pass^3` | Submit % | Avg Turns | Avg Asks | Avg Tests | Tool Err % |
